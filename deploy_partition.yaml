@@ -7,7 +7,7 @@
     - name: Wait for system to become reachable
       ansible.builtin.wait_for_connection:
         delay: 10
-        timeout: 50
+        timeout: 120
   roles:
     - name: ansible-common
     - name: metal-roles/partition/roles/sonic-config
@@ -107,10 +107,6 @@
   hosts: dell_sonic
   any_errors_fatal: true
   become: true
-  pre_tasks:
-    - name: Wait some time
-      pause:
-        seconds: 120
   roles:
     - name: metal-roles/partition/roles/metal-core
 
