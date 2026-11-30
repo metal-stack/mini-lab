@@ -23,9 +23,10 @@ metal_stack_release_vectors:
 # metal_masterdata_api_image_tag:
 # metal_console_image_name:
 # metal_console_image_tag:
+# pixiecore_image_name:
+# pixiecore_image_tag:
 # metal_core_image_name:
-# reconciler build (metal-core#238), applies CONFIG_DB and FRR in dependency order and knows the community_vpp quirk profile
-metal_core_image_tag: pr-238-reconciliation-ordering
+metal_core_image_tag: pr-243-mep20-prototype
 # headscale_image_tag:
 # headscale_db_backup_restore_sidecar_image_tag:
 # headscale_db_backup_restore_sidecar_image_name:
@@ -40,7 +41,7 @@ metal_core_image_tag: pr-238-reconciliation-ordering
 ## for ansible roles
 ##
 
-# dhcp-docker role, metal-core quirk profile, images pushed to the switches
+# dhcp-docker role, metal-core quirk profile, images pushed to the targets
 metal_roles_version: pr-753-asternos-bringup
 # TODO remove once a metal-stack release contains v0.10.0, required by the metal-roles for pushing oci images
 ansible_common_version: v0.10.0

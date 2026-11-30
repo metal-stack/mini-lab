@@ -1,8 +1,6 @@
 ---
-dhcp_listening_interfaces:
-  - Vlan4000
-
 metal_core_cidr_mask: 25
+# Ethernet12 connects bootstrap_server inside Vrf104000 via metal-core's static_vrfs.yaml
 metal_core_spine_uplinks:
   - Ethernet8
 metal_core_quirk_profile: community_vpp
@@ -18,12 +16,28 @@ sonic_config_mgmt_interface:
 sonic_config_mgmt_vrf: false
 sonic_config_nameservers: "{{ router_nameservers }}"
 
+# unprovisioned machine ports are routed /30 interfaces in VrfBoot (no PXE VLAN)
+sonic_config_interconnects:
+  bootstrap:
+    vrf: "{{ bootstrap_vrf }}"
+    vni: "{{ bootstrap_vni | string }}"
+
+# dhcp of VrfBoot ports is relayed to the bootstrap servers inside VrfBoot;
+# go-dhcp-relay listens across all routed member ports of VrfBoot
+go_dhcp_relay_interface: ""
+go_dhcp_relay_servers:
+  - "{{ bootstrap_service_ip }}"
+go_dhcp_relay_vrf: "{{ bootstrap_vrf }}"
+
 sonic_config_vlans:
-  - id: 4000
-    ip: "{{ metal_core_cidr }}"
+  - id: "{{ bootstrap_l3vni_vlan_id | string }}"
+    vrf: "{{ bootstrap_vrf }}"
 
 sonic_config_vtep:
   enabled: true
+  vxlan_tunnel_maps:
+    - vni: "{{ bootstrap_vni | string }}"
+      vlan: Vlan{{ bootstrap_l3vni_vlan_id }}
 
 sonic_config_ntp:
   servers:

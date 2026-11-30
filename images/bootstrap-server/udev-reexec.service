@@ -1,0 +1,17 @@
+# In a container, systemd starts without device units because udev is not running yet when pid 1
+# probes for it. Units bound to network devices (e.g. the dhcpd-docker service of metal-roles)
+# then never start. Re-executing pid 1 once udev ran the coldplug picks the devices up.
+[Unit]
+Description=Re-execute systemd to enable device units
+After=systemd-udev-trigger.service systemd-udev-settle.service
+Wants=systemd-udev-trigger.service
+Before=network-pre.target
+DefaultDependencies=no
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/systemctl daemon-reexec
+RemainAfterExit=yes
+
+[Install]
+WantedBy=sysinit.target

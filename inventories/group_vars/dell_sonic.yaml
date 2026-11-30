@@ -7,3 +7,7 @@ metal_core_pxe_vlan_id: 3900
 metal_core_quirk_profile: broadcom_enterprise_2022
 metal_core_spine_uplinks:
   - Ethernet9
+
+# the dell topologies have no bootstrap server, pixiecore still runs on leaf01
+pixiecore_api_host: http://10.0.1.1
+pixiecore_metal_hammer_ntp_servers: []

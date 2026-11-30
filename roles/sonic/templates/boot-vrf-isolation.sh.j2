@@ -1,0 +1,15 @@
+#!/bin/sh
+set -o errexit
+
+if iptables -t filter -L BOOT_VRF_IN -n >/dev/null 2>&1; then
+    iptables -t filter -F BOOT_VRF_IN
+else
+    iptables -t filter -N BOOT_VRF_IN
+fi
+
+iptables -t filter -A BOOT_VRF_IN -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
+iptables -t filter -A BOOT_VRF_IN -p udp --dport 67 -j ACCEPT
+iptables -t filter -A BOOT_VRF_IN -j DROP
+
+iptables -t filter -C INPUT -i {{ bootstrap_vrf }} -j BOOT_VRF_IN 2>/dev/null || \
+    iptables -t filter -I INPUT 1 -i {{ bootstrap_vrf }} -j BOOT_VRF_IN

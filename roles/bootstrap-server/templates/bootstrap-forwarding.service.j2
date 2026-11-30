@@ -1,0 +1,12 @@
+[Unit]
+Description=Configure bootstrap host firewall and BGP default egress
+After=sys-subsystem-net-devices-{{ bootstrap_server_service_interface }}.device
+BindsTo=sys-subsystem-net-devices-{{ bootstrap_server_service_interface }}.device
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/bootstrap-forwarding.sh
+
+[Install]
+WantedBy=sys-subsystem-net-devices-{{ bootstrap_server_service_interface }}.device
