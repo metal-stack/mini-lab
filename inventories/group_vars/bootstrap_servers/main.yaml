@@ -1,0 +1,22 @@
+---
+# bootstrap01 and bootstrap02 are plain routed hosts attached to VrfBoot on the leaves (no VXLAN/EVPN/VRF)
+bootstrap_server_service_interface: dummy0
+bootstrap_server_uplinks:
+  - eth1
+  - eth2
+
+systemd_networkd_nics:
+  - name: lo
+    addresses:
+      - "{{ bootstrap_server_loopback_ip }}/32"
+
+frr_repo: frr-10
+frr_version: "10.7"
+frr_conf: "{{ lookup('template', playbook_dir + '/files/bootstrap_server/frr.conf.j2') }}"
+
+dhcp_docker_listening_interfaces: "{{ bootstrap_server_uplinks }}"
+dhcp_docker_default_lease_time: 600
+dhcp_docker_max_lease_time: 600
+dhcp_docker_global_options:
+  - "dhcp-server-identifier {{ bootstrap_service_ip }}"
+dhcp_docker_subnets: "{{ lookup('template', playbook_dir + '/files/bootstrap_server/dhcp_subnets.yaml.j2') | from_yaml }}"

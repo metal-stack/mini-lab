@@ -30,6 +30,7 @@ MINI_LAB_FLAVOR := $(or $(MINI_LAB_FLAVOR),sonic_vs)
 MINI_LAB_VM_IMAGE := $(or $(MINI_LAB_VM_IMAGE),ghcr.io/metal-stack/mini-lab-vms:latest)
 MINI_LAB_DELL_SONIC_VERSION := $(or $(MINI_LAB_DELL_SONIC_VERSION),4.5.1)
 MINI_LAB_SONIC_IMAGE_TAG := $(or $(MINI_LAB_SONIC_IMAGE_TAG),latest)
+MINI_LAB_BOOTSTRAP_SERVER_IMAGE := $(or $(MINI_LAB_BOOTSTRAP_SERVER_IMAGE),mini-lab/bootstrap-server:latest)
 
 MINI_LAB_INTERNAL_NETWORK=mini_lab_internal
 # define this here as well so that kind picks up the network on a clean checkout,
@@ -143,14 +144,20 @@ partition: partition-bake
 .PHONY: partition-bake
 partition-bake: external_network
 	docker pull $(MINI_LAB_VM_IMAGE)
+ifeq ($(LAB_TOPOLOGY),mini-lab.sonic.yaml)
+	@$(MAKE) --no-print-directory build-bootstrap-server
+endif
 ifeq ($(CI),true)
 	docker pull $(MINI_LAB_SONIC_IMAGE)
 endif
 ifneq ($(filter $(MINI_LAB_FLAVOR),dell_sonic capms_dell_sonic),$(MINI_LAB_FLAVOR))
+# images named mini-lab/... are built locally and exist in no registry
+ifeq ($(filter mini-lab/%,$(MINI_LAB_SONIC_IMAGE)),)
 	docker pull $(MINI_LAB_SONIC_IMAGE)
 endif
-	@if ! sudo $(CONTAINERLAB) --topo $(LAB_TOPOLOGY) inspect | grep -i leaf01 > /dev/null; then \
-		sudo --preserve-env=MINI_LAB_SONIC_IMAGE --preserve-env=MINI_LAB_DELL_SONIC_VERSION --preserve-env=MINI_LAB_VM_IMAGE $(CONTAINERLAB) deploy --topo $(LAB_TOPOLOGY) --reconfigure; fi
+endif
+	@if ! $(CONTAINERLAB) --topo $(LAB_TOPOLOGY) inspect | grep -i leaf01 > /dev/null; then \
+		$(CONTAINERLAB) deploy --topo $(LAB_TOPOLOGY) --reconfigure; fi
 
 .PHONY: verify-deployment-image
 verify-deployment-image:
@@ -201,10 +208,10 @@ cleanup-control-plane:
 .PHONY: cleanup-partition
 cleanup-partition:
 	mkdir -p clab-mini-lab
-	sudo --preserve-env $(CONTAINERLAB) destroy --topo mini-lab.dell_sonic.yaml
-	sudo --preserve-env $(CONTAINERLAB) destroy --topo mini-lab.sonic.yaml
-	sudo --preserve-env $(CONTAINERLAB) destroy --topo mini-lab.capms.dell_sonic.yaml
-	sudo --preserve-env $(CONTAINERLAB) destroy --topo mini-lab.kamaji.yaml
+	$(CONTAINERLAB) destroy --topo mini-lab.dell_sonic.yaml
+	$(CONTAINERLAB) destroy --topo mini-lab.sonic.yaml
+	$(CONTAINERLAB) destroy --topo mini-lab.capms.dell_sonic.yaml
+	$(CONTAINERLAB) destroy --topo mini-lab.kamaji.yaml
 	docker network rm --force mini_lab_ext
 
 .PHONY: _privatenet
@@ -437,6 +444,10 @@ build-sonic-base:
 	docker build -t ghcr.io/metal-stack/mini-lab-sonic-base:202311 images/sonic/base-202311
 	docker build -t ghcr.io/metal-stack/mini-lab-sonic-base:202411 images/sonic/base-202411
 	docker build -t ghcr.io/metal-stack/mini-lab-sonic-base:202505 images/sonic/base-202505
+
+.PHONY: build-bootstrap-server
+build-bootstrap-server:
+	docker build -t $(MINI_LAB_BOOTSTRAP_SERVER_IMAGE) images/bootstrap-server
 
 ## DEV TARGETS ##
 

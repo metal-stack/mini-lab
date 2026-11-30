@@ -1,0 +1,56 @@
+#!/bin/sh
+set -o errexit
+
+ensure_chain() {
+    table=$1
+    chain=$2
+    if iptables -t "$table" -L "$chain" -n >/dev/null 2>&1; then
+        iptables -t "$table" -F "$chain"
+    else
+        iptables -t "$table" -N "$chain"
+    fi
+}
+
+ensure_jump() {
+    table=$1
+    parent=$2
+    chain=$3
+    shift 3
+    iptables -t "$table" -C "$parent" "$@" -j "$chain" 2>/dev/null || \
+        iptables -t "$table" -I "$parent" 1 "$@" -j "$chain"
+}
+
+# Clean up any legacy NAT or VRF firewall rules from earlier layouts.
+iptables -t nat -D POSTROUTING -o vlan4001 -j BOOTSTRAP_NAT 2>/dev/null || true
+iptables -t nat -F BOOTSTRAP_NAT 2>/dev/null || true
+iptables -t nat -X BOOTSTRAP_NAT 2>/dev/null || true
+
+# Restrict host INPUT on leaf-facing uplinks to the bootstrap services only (blocks SSH, BGP, FRR, metrics).
+# Note: IPv4 iptables does not affect IPv6 link-local RFC 5549 BGP peering (:179).
+ensure_chain filter BOOTSTRAP_IN
+iptables -t filter -A BOOTSTRAP_IN -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
+iptables -t filter -A BOOTSTRAP_IN -p icmp -j ACCEPT
+iptables -t filter -A BOOTSTRAP_IN -p udp --dport 53 -j ACCEPT
+iptables -t filter -A BOOTSTRAP_IN -p tcp --dport 53 -j ACCEPT
+iptables -t filter -A BOOTSTRAP_IN -p udp --dport 67 -j ACCEPT
+iptables -t filter -A BOOTSTRAP_IN -p udp --dport 69 -j ACCEPT
+iptables -t filter -A BOOTSTRAP_IN -p udp --dport 123 -j ACCEPT
+iptables -t filter -A BOOTSTRAP_IN -p udp --dport 4011 -j ACCEPT
+iptables -t filter -A BOOTSTRAP_IN -p tcp --dport 4242 -j ACCEPT
+iptables -t filter -A BOOTSTRAP_IN -j DROP
+for iface in {{ bootstrap_server_uplinks | join(' ') }}; do
+    ensure_jump filter INPUT BOOTSTRAP_IN -i "$iface"
+done
+
+# Drop any transit forwarding from leaf-facing uplinks; machines egress directly via exit.
+ensure_chain filter BOOTSTRAP_FWD
+iptables -t filter -A BOOTSTRAP_FWD -j DROP
+for iface in {{ bootstrap_server_uplinks | join(' ') }}; do
+    ensure_jump filter FORWARD BOOTSTRAP_FWD -i "$iface"
+done
+
+# Once BGP has received exit's default route over the fabric (after metal-core is deployed),
+# drop Docker's management default route (AD 0) so zebra installs BGP's ECMP default (AD 20, src {{ bootstrap_server_unicast_ip }}).
+if vtysh -c 'show ip route 0.0.0.0/0' 2>/dev/null | grep -q 'Known via "bgp"'; then
+    ip route del default dev eth0 2>/dev/null || true
+fi

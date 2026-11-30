@@ -1,0 +1,40 @@
+frr defaults datacenter
+hostname {{ inventory_hostname }}
+!
+log syslog informational
+!
+{% for iface in bootstrap_server_uplinks %}
+interface {{ iface }}
+ ipv6 nd ra-interval 6
+ no ipv6 nd suppress-ra
+!
+{% endfor %}
+router bgp {{ bootstrap_server_asn }}
+ bgp router-id {{ bootstrap_server_loopback_ip }}
+ bgp bestpath as-path multipath-relax
+ neighbor FABRIC peer-group
+ neighbor FABRIC remote-as external
+ neighbor FABRIC timers 2 8
+{% for iface in bootstrap_server_uplinks %}
+ neighbor {{ iface }} interface peer-group FABRIC
+{% endfor %}
+ !
+ address-family ipv4 unicast
+  redistribute connected route-map SERVICE_IP
+ exit-address-family
+!
+ip prefix-list SERVICE_IPS seq 10 permit {{ bootstrap_service_ip }}/32
+{% for ip in bootstrap_server_uplink_ips.values() | unique %}
+ip prefix-list SERVICE_IPS seq {{ 20 + loop.index0 * 10 }} permit {{ ip }}/32
+{% endfor %}
+!
+route-map SERVICE_IP permit 10
+ match ip address prefix-list SERVICE_IPS
+!
+route-map RM_SET_SRC permit 10
+ set src {{ bootstrap_server_unicast_ip }}
+!
+ip protocol bgp route-map RM_SET_SRC
+!
+line vty
+!

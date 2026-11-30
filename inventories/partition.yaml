@@ -8,6 +8,7 @@ partition:
       ansible_python_interpreter: "{{ ansible_playbook_python }}"
       ansible_connection: local
   children:
+    bootstrap_servers:
     dell_sonic:
     leaves:
 
@@ -21,26 +22,32 @@ leaves:
       metal_core_loopback_ip: 10.0.0.11
       metal_core_asn: 4200000011
       metal_core_cidr: 10.0.1.1/{{ metal_core_cidr_mask }}
-
-      dhcp_default_lease_time: 600
-      dhcp_max_lease_time: 600
-      dhcp_subnets:
-        - network: 10.0.1.0
-          netmask: 255.255.255.0
-          range:
-            begin: 10.0.1.2
-            end: 10.0.1.255
-          options:
-            - routers {{ dhcp_server_ip }}
-            - domain-name-servers 1.1.1.1, 8.8.8.8
     leaf02:
       metal_core_loopback_ip: 10.0.0.12
       metal_core_asn: 4200000012
-      metal_core_cidr: 10.0.1.128/{{ metal_core_cidr_mask }}
+      metal_core_cidr: 10.0.1.129/{{ metal_core_cidr_mask }}
   vars:
-    pixie_server_ip: 10.0.1.1
-    dhcp_server_ip: 10.0.1.1
-
     ansible_python_interpreter: /usr/bin/python
+    ansible_user: root
+    ansible_ssh_private_key_file: "{{ playbook_dir }}/files/ssh/id_ed25519"
+
+bootstrap_servers:
+  hosts:
+    bootstrap01:
+      bootstrap_server_loopback_ip: 10.0.0.31
+      bootstrap_server_asn: 4200000031
+      bootstrap_server_unicast_ip: 10.0.2.11
+      bootstrap_server_uplink_ips:
+        eth1: 10.0.2.11
+        eth2: 10.0.2.21
+    bootstrap02:
+      bootstrap_server_loopback_ip: 10.0.0.32
+      bootstrap_server_asn: 4200000032
+      bootstrap_server_unicast_ip: 10.0.2.12
+      bootstrap_server_uplink_ips:
+        eth1: 10.0.2.12
+        eth2: 10.0.2.22
+  vars:
+    ansible_python_interpreter: /usr/bin/python3
     ansible_user: root
     ansible_ssh_private_key_file: "{{ playbook_dir }}/files/ssh/id_ed25519"

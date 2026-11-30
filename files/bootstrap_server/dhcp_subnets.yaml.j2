@@ -1,0 +1,25 @@
+- comment: bootstrap server service and uplink network (listening interfaces only, no pool)
+  network: "{{ (bootstrap_service_ip ~ '/24') | ansible.utils.ipaddr('network') }}"
+  netmask: 255.255.255.0
+{% for leaf in groups['leaves'] %}
+{% set leaf_cidr = hostvars[leaf].metal_core_cidr | ansible.utils.ipaddr('network/prefix') %}
+{% set leaf_net = leaf_cidr | ansible.utils.ipaddr('network') %}
+{% set leaf_prefix_len = (leaf_cidr.split('/')[1] | int) %}
+{% set subnet_count = (2 ** (32 - leaf_prefix_len)) // 4 %}
+{% set base_int = leaf_net | ansible.utils.ipaddr('int') %}
+{% for i in range(subnet_count) %}
+{% set s_base = (base_int + (i * 4)) | ansible.utils.ipaddr('address') %}
+{% set gw_ip = (base_int + (i * 4) + 1) | ansible.utils.ipaddr('address') %}
+{% set client_ip = (base_int + (i * 4) + 2) | ansible.utils.ipaddr('address') %}
+- comment: "{{ leaf }} machine /30 #{{ i }}"
+  network: "{{ s_base }}"
+  netmask: 255.255.255.252
+  range:
+    begin: "{{ client_ip }}"
+    end: "{{ client_ip }}"
+  options:
+    - "routers {{ gw_ip }}"
+    - "domain-name-servers {{ bootstrap_service_ip }}"
+    - "ntp-servers {{ bootstrap_service_ip }}"
+{% endfor %}
+{% endfor %}

@@ -1,0 +1,108 @@
+---
+- name: Configure boot ACL and dedicated DHCP CoPP trap in config_db.json
+  ansible.builtin.shell:
+    executable: /usr/bin/python3
+    cmd: |
+      import json
+
+      path = "/etc/sonic/config_db.json"
+      with open(path) as f:
+          db = json.load(f)
+
+      before = json.dumps(db, sort_keys=True)
+
+      acl_table = db.setdefault("ACL_TABLE", {})
+      existing_ports = acl_table.get("{{ bootstrap_boot_acl_table }}", {}).get("ports", [])
+      acl_table["{{ bootstrap_boot_acl_table }}"] = {
+          "stage": "INGRESS",
+          "type": "L3",
+          "policy_desc": "MEP20 boot port ACL",
+          "ports": existing_ports,
+      }
+
+      acl_rule = db.setdefault("ACL_RULE", {})
+      # Remove stale rules for this table before writing desired set
+      prefix = "{{ bootstrap_boot_acl_table }}|"
+      for k in [k for k in acl_rule if k.startswith(prefix)]:
+          del acl_rule[k]
+
+      acl_rule[prefix + "RULE_10"] = {
+          "PRIORITY": "9990",
+          "IP_PROTOCOL": "17",
+          "L4_DST_PORT": "67",
+          "PACKET_ACTION": "FORWARD",
+      }
+      acl_rule[prefix + "RULE_20"] = {
+          "PRIORITY": "9980",
+          "DST_IP": "{{ bootstrap_service_ip }}/32",
+          "PACKET_ACTION": "FORWARD",
+      }
+      {% for ip in bootstrap_server_unicast_ips %}
+      acl_rule[prefix + "RULE_{{ 21 + loop.index0 }}"] = {
+          "PRIORITY": "{{ 9979 - loop.index0 }}",
+          "DST_IP": "{{ ip }}/32",
+          "PACKET_ACTION": "FORWARD",
+      }
+      {% endfor %}
+      acl_rule[prefix + "RULE_30"] = {
+          "PRIORITY": "9970",
+          "DST_IP": "{{ metal_partition_mgmt_gateway }}/32",
+          "PACKET_ACTION": "FORWARD",
+      }
+      acl_rule[prefix + "RULE_99"] = {
+          "PRIORITY": "1",
+          "DST_IP": "0.0.0.0/0",
+          "PACKET_ACTION": "DROP",
+      }
+
+      copp_group = db.setdefault("COPP_GROUP", {})
+      copp_group["queue4_group_dhcp"] = {
+          "cbs": "100",
+          "cir": "100",
+          "meter_type": "packets",
+          "mode": "sr_tcm",
+          "queue": "4",
+          "red_action": "drop",
+          "trap_action": "trap",
+          "trap_priority": "4",
+      }
+
+      copp_trap = db.setdefault("COPP_TRAP", {})
+      copp_trap["dhcp"] = {
+          "always_enabled": "true",
+          "trap_group": "queue4_group_dhcp",
+          "trap_ids": "dhcp,dhcpv6",
+      }
+
+      after = json.dumps(db, sort_keys=True)
+      if before != after:
+          with open(path, "w") as f:
+              json.dump(db, f, indent=4)
+          print("CHANGED")
+  register: _mep20_config_db
+  changed_when: "'CHANGED' in _mep20_config_db.stdout"
+
+- name: Apply updated config_db.json to CONFIG_DB
+  ansible.builtin.command: sonic-cfggen -j /etc/sonic/config_db.json -w
+  when: _mep20_config_db is changed
+
+- name: Render boot VRF switch INPUT isolation script
+  ansible.builtin.template:
+    src: boot-vrf-isolation.sh.j2
+    dest: /usr/local/sbin/boot-vrf-isolation.sh
+    mode: "0755"
+  register: _boot_isolation_script
+
+- name: Render boot VRF switch INPUT isolation service
+  ansible.builtin.template:
+    src: boot-vrf-isolation.service.j2
+    dest: /etc/systemd/system/boot-vrf-isolation.service
+    mode: "0644"
+  register: _boot_isolation_service
+
+- name: Boot VRF switch INPUT isolation must be enabled and running
+  ansible.builtin.systemd:
+    name: boot-vrf-isolation
+    enabled: true
+    state: "{{ 'restarted' if _boot_isolation_script is changed or _boot_isolation_service is changed else 'started' }}"
+    daemon_reload: "{{ _boot_isolation_service is changed }}"

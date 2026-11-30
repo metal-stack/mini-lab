@@ -1,0 +1,37 @@
+---
+- name: Check mandatory variables for this role are set
+  ansible.builtin.assert:
+    fail_msg: "not all mandatory variables given, check role documentation"
+    quiet: true
+    that:
+      - go_dhcp_relay_servers | length > 0
+
+- name: Upload go-dhcp-relay docker image
+  ansible.builtin.include_role:
+    name: ansible-common/roles/push-oci-image
+  vars:
+    push_oci_image_name: "{{ go_dhcp_relay_image_name }}"
+    push_oci_image_tag: "{{ go_dhcp_relay_image_tag }}"
+    # images named mini-lab/... are built locally
+    push_oci_image_skip_pull: "{{ go_dhcp_relay_image_name is match('mini-lab/') }}"
+
+- name: Deploy go-dhcp-relay
+  ansible.builtin.include_role:
+    name: ansible-common/roles/systemd-docker-service
+  vars:
+    _relay_devices: "{{ ([go_dhcp_relay_interface] if go_dhcp_relay_interface else []) + ([go_dhcp_relay_vrf] if go_dhcp_relay_vrf else []) }}"
+    _relay_device_units: "{{ _relay_devices | map('regex_replace', '^(.+)$', 'sys-subsystem-net-devices-\\1.device') | join(' ') }}"
+    # the socket is bound to the vrf and the relay reads the address of the interface on start,
+    # so the relay is stopped together with the devices and started again when they reappear
+    systemd_service_after: "docker.service {{ _relay_device_units }}"
+    systemd_service_bindsto: "{{ _relay_device_units }}"
+    systemd_service_wantedby: "{{ _relay_device_units }}"
+    systemd_service_name: go-dhcp-relay
+    systemd_docker_image_name: "{{ go_dhcp_relay_image_name }}"
+    systemd_docker_image_tag: "{{ go_dhcp_relay_image_tag }}"
+    systemd_docker_pre_pull: false
+    systemd_docker_network: host
+    systemd_docker_cap_add:
+      - net_admin
+      - net_raw
+    systemd_docker_command: "{{ (['-i', go_dhcp_relay_interface] if go_dhcp_relay_interface else []) + (go_dhcp_relay_servers | map('regex_replace', '^(.+)$', '-s=\\1') | list) + (['--vrf', go_dhcp_relay_vrf] if go_dhcp_relay_vrf else []) }}"

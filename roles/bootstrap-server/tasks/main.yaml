@@ -1,0 +1,149 @@
+---
+- name: Create dummy netdev for bootstrap service IP
+  ansible.builtin.copy:
+    dest: /etc/systemd/network/15-{{ bootstrap_server_service_interface }}.netdev
+    content: |
+      [NetDev]
+      Name={{ bootstrap_server_service_interface }}
+      Kind=dummy
+    mode: "0644"
+  register: _dummy_netdev
+
+- name: Configure dummy network for bootstrap service IP
+  ansible.builtin.copy:
+    dest: /etc/systemd/network/15-{{ bootstrap_server_service_interface }}.network
+    content: |
+      [Match]
+      Name={{ bootstrap_server_service_interface }}
+
+      [Link]
+      ActivationPolicy=up
+      RequiredForOnline=no
+
+      [Network]
+      Address={{ bootstrap_service_ip }}/32
+      {% for ip in bootstrap_server_uplink_ips.values() | unique %}
+      Address={{ ip }}/32
+      {% endfor %}
+    mode: "0644"
+  register: _dummy_network
+
+- name: Configure per-uplink unicast /32 addresses on uplinks for pixiecore and dhcpd
+  ansible.builtin.copy:
+    dest: /etc/systemd/network/15-{{ item }}.network
+    content: |
+      [Match]
+      Name={{ item }}
+
+      [Link]
+      ActivationPolicy=up
+      RequiredForOnline=no
+
+      [Network]
+      LinkLocalAddressing=ipv6
+      Address={{ bootstrap_server_uplink_ips[item] }}/32
+    mode: "0644"
+  loop: "{{ bootstrap_server_uplinks }}"
+  register: _uplink_networks
+
+- name: Restart systemd-networkd to bring up bootstrap service interface
+  ansible.builtin.systemd:
+    name: systemd-networkd
+    state: restarted
+  when: _dummy_netdev is changed or _dummy_network is changed or _uplink_networks is changed
+
+- name: Restrict sshd to the management interface
+  ansible.builtin.copy:
+    dest: /etc/ssh/sshd_config.d/99-mgmt-only.conf
+    content: |
+      ListenAddress {{ ansible_facts['eth0']['ipv4']['address'] }}
+    mode: "0644"
+  notify: Restart ssh
+
+- name: Render bootstrap forwarding script
+  ansible.builtin.template:
+    src: bootstrap-forwarding.sh.j2
+    dest: /usr/local/sbin/bootstrap-forwarding.sh
+    mode: "0755"
+  register: _forwarding_script
+
+- name: Render bootstrap forwarding service
+  ansible.builtin.template:
+    src: bootstrap-forwarding.service.j2
+    dest: /etc/systemd/system/bootstrap-forwarding.service
+    mode: "0644"
+  register: _forwarding_service
+
+# dummy0 is created by systemd-networkd, the service is bound to it
+- name: Bootstrap forwarding must be enabled and running
+  ansible.builtin.systemd:
+    name: bootstrap-forwarding
+    enabled: true
+    state: "{{ 'restarted' if _forwarding_script is changed or _forwarding_service is changed else 'started' }}"
+    daemon_reload: "{{ _forwarding_service is changed }}"
+
+- name: Install chrony
+  ansible.builtin.apt:
+    name: chrony
+    update_cache: true
+    cache_valid_time: 86400
+
+# -x: the container shares the clock of the lab host, chrony must only serve the time and never set it
+- name: Configure chrony to not adjust the system clock
+  ansible.builtin.copy:
+    dest: /etc/default/chrony
+    content: |
+      DAEMON_OPTS="-F 1 -x"
+    mode: "0644"
+  notify: Restart chrony
+
+- name: Serve ntp to the machines
+  ansible.builtin.copy:
+    dest: /etc/chrony/conf.d/bootstrap-server.conf
+    content: |
+      allow {{ bootstrap_pxe_network }}
+    mode: "0644"
+  notify: Restart chrony
+
+- name: Chrony must be enabled and running
+  ansible.builtin.systemd:
+    name: chrony
+    enabled: true
+    state: started
+
+- name: Ensure coredns config directory is present
+  ansible.builtin.file:
+    path: /etc/coredns
+    state: directory
+    mode: "0755"
+
+- name: Render coredns config
+  ansible.builtin.template:
+    src: Corefile.j2
+    dest: /etc/coredns/Corefile
+    mode: "0644"
+  register: _corefile
+
+- name: Deploy coredns
+  ansible.builtin.include_role:
+    name: ansible-common/roles/systemd-docker-service
+  vars:
+    systemd_service_name: coredns
+    systemd_docker_image_name: "{{ bootstrap_server_coredns_image_name }}"
+    systemd_docker_image_tag: "{{ bootstrap_server_coredns_image_tag }}"
+    systemd_docker_pre_pull: false
+    systemd_docker_network: host
+    systemd_docker_volumes:
+      - /etc/coredns:/etc/coredns:ro
+    systemd_docker_command:
+      - -conf
+      - /etc/coredns/Corefile
+    systemd_external_config_changed: "{{ _corefile is changed }}"
+
+- name: Point bootstrap server DNS to local CoreDNS (works after egress switches to VrfBoot)
+  ansible.builtin.copy:
+    dest: /etc/resolv.conf
+    content: |
+      nameserver {{ bootstrap_service_ip }}
+    mode: "0644"
+    unsafe_writes: true

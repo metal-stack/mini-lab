@@ -1,0 +1,23 @@
+---
+# The bootstrap services (dhcp-docker, pixiecore, dns, ntp) run on bootstrap01 and bootstrap02, which attach
+# to the leaves as routed hosts inside VrfBoot (an L3VNI shared across leaves and exit).
+bootstrap_vrf: VrfBoot
+bootstrap_vni: 104000
+# vlan carrying the L3VNI, has no address
+bootstrap_l3vni_vlan_id: 4001
+# static L3 boot ACL table bound to unprovisioned machine ports in VrfBoot
+bootstrap_boot_acl_table: BOOT_IN
+# front-panel leaf ports connected to bootstrap01 (Ethernet12) and bootstrap02 (Ethernet16)
+bootstrap_leaf_ports:
+  - Ethernet12
+  - Ethernet16
+# shared anycast IP of the bootstrap services (DHCP, PXE, DNS, NTP)
+bootstrap_service_ip: 10.0.2.1
+# per-server/per-uplink unicast IPs for pixiecore follow-up traffic (TFTP/HTTP) and dhcpd listening interfaces
+bootstrap_server_unicast_ips:
+  - 10.0.2.11
+  - 10.0.2.21
+  - 10.0.2.12
+  - 10.0.2.22
+# boot super-network covering all leaves' /30 machine networks
+bootstrap_pxe_network: 10.0.1.0/24

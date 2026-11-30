@@ -1,0 +1,9 @@
+---
+# TODO use the image of metal-stack/go-dhcp-relay once it supports VRF-wide per-ingress giaddr, until then it is built locally
+go_dhcp_relay_image_name: mini-lab/go-dhcp-relay
+go_dhcp_relay_image_tag: mep20
+
+go_dhcp_relay_interface: ""
+go_dhcp_relay_servers: []
+# vrf of the interface and the servers, the default vrf if empty
+go_dhcp_relay_vrf: ""

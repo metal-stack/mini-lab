@@ -8,6 +8,16 @@ topology:
   defaults:
     kind: linux
   nodes:
+    bootstrap01:
+      group: bootstrap_servers
+      image: ${MINI_LAB_BOOTSTRAP_SERVER_IMAGE}
+      binds:
+        - files/ssh/id_ed25519.pub:/authorized_keys:ro
+    bootstrap02:
+      group: bootstrap_servers
+      image: ${MINI_LAB_BOOTSTRAP_SERVER_IMAGE}
+      binds:
+        - files/ssh/id_ed25519.pub:/authorized_keys:ro
     exit:
       image: quay.io/frrouting/frr:10.3.0
       binds:
@@ -61,3 +71,7 @@ topology:
     - endpoints: ["leaf02:Ethernet4", "machine02:lan1"]
     - endpoints: ["leaf01:Ethernet8", "exit:eth1"]
     - endpoints: ["leaf02:Ethernet8", "exit:eth2"]
+    - endpoints: ["leaf01:Ethernet12", "bootstrap01:eth1"]
+    - endpoints: ["leaf02:Ethernet12", "bootstrap01:eth2"]
+    - endpoints: ["leaf01:Ethernet16", "bootstrap02:eth1"]
+    - endpoints: ["leaf02:Ethernet16", "bootstrap02:eth2"]
