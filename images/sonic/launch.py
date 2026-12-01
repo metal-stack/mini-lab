@@ -313,7 +313,8 @@ def get_default_gateway() -> str:
 def get_ethernet_interfaces() -> list[str]:
     ethernet_dirs = glob.glob('/sys/class/net/Ethernet*')
     ifaces = [os.path.basename(dir) for dir in ethernet_dirs]
-    ifaces.sort()
+    # numeric order (Ethernet4 before Ethernet12) to match port_config.ini, which the tap mirroring follows
+    ifaces.sort(key=lambda iface: int(iface.removeprefix('Ethernet')))
     return ifaces
 
 
