@@ -29,10 +29,12 @@
   roles:
     - name: dell-sonic
 
+# dhcp-docker follows the PXE vlan: dhcpd is restarted when Vlan4000 is recreated or loses its socket,
+# isc-dhcp-server stays deaf when it binds Vlan4000 before the SVI is up
 - name: Deploy dhcp server on leaf01 (Community SONiC)
   hosts: leaf01:!dell_sonic
   roles:
-    - name: metal-roles/partition/roles/dhcp
+    - name: metal-roles/partition/roles/dhcp-docker
 
 - name: Install python client and generate deployment token
   hosts: localhost
@@ -78,30 +80,17 @@
 - name: Deploy partition monitoring
   import_playbook: deploy_partition_monitoring.yaml
 
-# So, route propagation was broken in community sonic for a while now. Turns out
-# during a change in upstream sonic some time in the end of 2024 sonic switched
-# the module used for FRR->fpmsyncd communication, which does not provide a
-# default connection endpoint. We just needed to add `fpm address 127.0.0.1`
-# to the frr.conf template and could remove all route-propagation related
-# workarounds
-- name: Deploy metal-core (SONiC with dplane_fpm_sonic)
+# The fpm address and the disabled next hop groups that dplane_fpm_sonic needs come from the
+# community_vpp quirk profile of metal-core.
+- name: Deploy metal-core (Community SONiC)
   hosts: leaves:!dell_sonic
   any_errors_fatal: true
   become: true
-  pre_tasks:
-    - name: copy custom sonic_frr.tpl with fpm configured
-      ansible.builtin.copy:
-        dest: /sonic_frr.tpl
-        src: /mini-lab/files/sonic_frr_with_fpm.tpl
   roles:
     - name: ansible-common
       tags: always
     - name: metal-roles/partition/roles/metal-core
       tags: metal-core
-      vars:
-        metal_core_frr_tpl_file: /sonic_frr.tpl
-        metal_core_additional_volume_mounts:
-        - /sonic_frr.tpl:/sonic_frr.tpl
 
 - name: Deploy metal-core (Dell SONiC without dplane_fpm_sonic)
   hosts: dell_sonic
@@ -142,54 +131,6 @@
   pre_tasks:
     - name: Wait until no route entries have "queued"
       include_tasks: tasks/check_queued.yaml
-
-- name: Work around isc-dhcp/Vlan4000 startup race (Community SONiC)
-  hosts: leaves:!dell_sonic
-  any_errors_fatal: true
-  gather_facts: false
-  tasks:
-    # dhcpd binds Vlan4000 at boot, before the SVI has carrier. Its LPF receive socket then dies
-    # ("receive_packet failed on Vlan4000: Network is down") while dhcpd stays up holding
-    # 0.0.0.0:67 -- so it answers nothing and PXE clients loop DISCOVER forever, never getting a
-    # lease. Restarting it once the underlay is up rebinds the socket, hence the placement after
-    # the underlay wait above.
-    #
-    # The probe solicits a real broadcast DISCOVER rather than poking 10.0.1.1:67, because the UDP
-    # socket stays healthy even when the LPF path is dead -- a unicast check would report a false
-    # pass. Restart and probe are deliberately one task: a retry must re-do the restart, not just
-    # re-probe, and `until` only retries a single task.
-    - name: Restart isc-dhcp-server until it serves an offer on Vlan4000
-      # passed as `cmd` and not as a free-form string, because Ansible runs free-form module
-      # arguments through its own quote-aware splitter before the shell ever sees them, and
-      # that splitter has no concept of comments -- a lone apostrophe in one aborts the play
-      ansible.builtin.shell:
-        executable: /bin/bash
-        cmd: |
-          systemctl restart isc-dhcp-server
-          sleep 2
-
-          # dhcp-server-detector is a pyroute2 >= 0.9.3 console script, and SONiC 202505 pins
-          # pyroute2 0.7.12, so fall back to dhclient there. dhclient has no timeout flag and
-          # ignores `timeout` from a config file -- it always waits ~60s -- hence timeout(1).
-          # -sf /bin/true keeps it from configuring the SVI, and on success it forks a renewing
-          # daemon with an empty pid file, so the leftover is killed by its exact command line.
-          # `pkill -x -f` matches the whole cmdline, so it cannot match the shell running this
-          # script the way a plain `pkill -f` would.
-          if command -v dhcp-server-detector >/dev/null; then
-            dhcp-server-detector Vlan4000 --exit-on-first-offer --duration 10
-          else
-            probe="dhclient -4 -1 -sf /bin/true -lf /run/dhcp-probe.leases -pf /run/dhcp-probe.pid Vlan4000"
-            timeout 15 $probe
-            rc=$?
-            pkill -x -f "$probe" || true
-            exit $rc
-          fi
-      when: dhcp_subnets is defined
-      register: dhcp_offer_check
-      until: dhcp_offer_check.rc == 0
-      retries: 10
-      delay: 5
-      changed_when: true
 
 - name: Configure IPv6 and LLDP ports (Enterprise SONiC)
   hosts: dell_sonic
