@@ -1,0 +1,118 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Workaround for FRR zebra zl3vni_from_svi() / zebra_evpn_map_vlan() bug
+# (upstream FRRouting/frr#23878, commit 4b7e84ec38):
+# On VLAN-aware bridges, zebra falls through to an ifindex-ordered interface walk
+# when a VLAN has no VNI mapping yet, stopping at the lowest-ifindex operative
+# VXLAN interface on Bridge.
+#
+# SONiC's vrfmgrd and vxlanmgrd delete all non-mgmt VRF and VXLAN netdevs on cold
+# start, so this script runs after swss.service, waits for those daemons to finish
+# startup initialization, creates the sacrificial VRF + VXLAN sentinel on Bridge,
+# and bounces any existing CONFIG_DB VXLAN_TUNNEL_MAP whose vtep-<vid> has a lower
+# ifindex than the sentinel.
+
+SENTINEL_VRF="{{ frr_l3vni_sentinel_vrf }}"
+SENTINEL_VNI="{{ frr_l3vni_sentinel_vni }}"
+SENTINEL_VID="{{ frr_l3vni_sentinel_vlan_id }}"
+SENTINEL_TABLE="{{ frr_l3vni_sentinel_table }}"
+SENTINEL_IF="{{ frr_l3vni_sentinel_ifname }}"
+BRIDGE="{{ frr_l3vni_sentinel_bridge }}"
+WAIT_TIMEOUT=120
+
+wait_for_swss_ready() {
+  local deadline=$((SECONDS + WAIT_TIMEOUT))
+  while (( SECONDS < deadline )); do
+    if [[ -d "/sys/class/net/${BRIDGE}" ]] \
+       && redis-cli -n 4 PING >/dev/null 2>&1 \
+       && pgrep -x vrfmgrd >/dev/null 2>&1 \
+       && pgrep -x vxlanmgrd >/dev/null 2>&1; then
+      local ready=1
+
+      # Wait for every configured VRF to appear in STATE_DB (confirms vrfmgrd finished init).
+      while IFS= read -r key; do
+        [[ -z "$key" ]] && continue
+        local vrf="${key#VRF|}"
+        if [[ "$(redis-cli -n 6 EXISTS "VRF_TABLE|${vrf}")" != "1" ]]; then
+          ready=0
+          break
+        fi
+      done < <(redis-cli -n 4 --raw KEYS "VRF|*")
+
+      # Wait for every configured VXLAN_TUNNEL_MAP to create its vtep-<vid> netdev
+      # (confirms vxlanmgrd finished its startup clearAllVxlanDevices() and processed CONFIG_DB).
+      local map_count=0
+      if (( ready == 1 )); then
+        while IFS= read -r key; do
+          [[ -z "$key" ]] && continue
+          map_count=$((map_count + 1))
+          local vlan
+          vlan="$(redis-cli -n 4 --raw HGET "$key" vlan)"
+          local vid="${vlan#Vlan}"
+          if [[ -n "$vid" && ! -d "/sys/class/net/vtep-${vid}" ]]; then
+            ready=0
+            break
+          fi
+        done < <(redis-cli -n 4 --raw KEYS "VXLAN_TUNNEL_MAP|*")
+      fi
+
+      if (( ready == 1 )); then
+        if (( map_count == 0 )); then
+          # No static tunnel maps in CONFIG_DB: ensure vxlanmgrd has passed constructor cleanup.
+          sleep 3
+        fi
+        return 0
+      fi
+    fi
+    sleep 1
+  done
+
+  echo "Timed out waiting for swss/vrfmgrd/vxlanmgrd to initialize" >&2
+  return 1
+}
+
+wait_for_swss_ready
+
+if ! ip link show "${SENTINEL_VRF}" >/dev/null 2>&1; then
+  ip link add "${SENTINEL_VRF}" type vrf table "${SENTINEL_TABLE}"
+fi
+ip link set "${SENTINEL_VRF}" up
+
+if ! ip link show "${SENTINEL_IF}" >/dev/null 2>&1; then
+  ip link add "${SENTINEL_IF}" type vxlan id "${SENTINEL_VNI}" dstport 4789 nolearning
+fi
+ip link set "${SENTINEL_IF}" master "${BRIDGE}" up
+# Give the sentinel a dedicated unused bridge VLAN so tools inspecting kernel
+# VXLAN-to-VLAN mappings (such as metal-core's vlan.ReadMapping) see a valid VID.
+bridge vlan add vid "${SENTINEL_VID}" dev "${SENTINEL_IF}" pvid untagged
+bridge vlan del vid 1 dev "${SENTINEL_IF}" 2>/dev/null || true
+
+SENTINEL_IDX="$(cat "/sys/class/net/${SENTINEL_IF}/ifindex")"
+
+# Ensure every real VXLAN interface on Bridge has a higher ifindex than the sentinel.
+# Idempotent: does nothing if the sentinel already holds the lowest ifindex.
+while IFS= read -r key; do
+  [[ -z "$key" ]] && continue
+  vlan="$(redis-cli -n 4 --raw HGET "$key" vlan)"
+  vid="${vlan#Vlan}"
+  [[ -z "$vid" ]] && continue
+  vtep_dev="vtep-${vid}"
+  [[ -f "/sys/class/net/${vtep_dev}/ifindex" ]] || continue
+
+  vtep_idx="$(cat "/sys/class/net/${vtep_dev}/ifindex")"
+  if (( vtep_idx < SENTINEL_IDX )); then
+    mapfile -t fields < <(redis-cli -n 4 --raw HGETALL "$key")
+    echo "Recreating ${key} (${vtep_dev} ifindex ${vtep_idx} < ${SENTINEL_IF} ifindex ${SENTINEL_IDX})"
+    redis-cli -n 4 DEL "$key" >/dev/null
+    for _ in $(seq 1 20); do
+      [[ ! -d "/sys/class/net/${vtep_dev}" ]] && break
+      sleep 0.5
+    done
+    redis-cli -n 4 HSET "$key" "${fields[@]}" >/dev/null
+    for _ in $(seq 1 20); do
+      [[ -d "/sys/class/net/${vtep_dev}" ]] && break
+      sleep 0.5
+    done
+  fi
+done < <(redis-cli -n 4 --raw KEYS "VXLAN_TUNNEL_MAP|*")

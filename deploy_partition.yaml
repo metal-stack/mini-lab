@@ -11,6 +11,7 @@
   roles:
     - name: ansible-common
     - name: metal-roles/partition/roles/sonic-config
+    - name: frr-l3vni-sentinel
     - name: sonic
   post_tasks:
     - name: Temporary workaround for EOL debian bullseye backports repository (using archive.debian.org)
