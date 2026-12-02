@@ -1,5 +1,6 @@
 {{- $ASN := .ASN -}}{{- $RouterId := .Loopback -}}! The frr version is not rendered since it seems to be optional.
-# Copy of metal-core's sonic_frr.tpl (feat/reconciliation-ordering), VrfBoot comes from static_vrfs.yaml.
+# Copy of metal-core's sonic_frr.tpl (feat/reconciliation-ordering) adding only the static
+# VrfSentinel workaround for FRR zl3vni_from_svi() SVI hijack (VrfBoot comes from static_vrfs.yaml).
 # Ansible renders the expressions in double square brackets before metal-core renders the template.
 frr defaults datacenter
 {{- if .SetFPMAddress }}
@@ -36,6 +37,10 @@ vrf {{ $vrf }}
  vni {{ $t.VNI }}
  exit-vrf
 {{- end }}
+!
+vrf [[ frr_l3vni_sentinel_vrf | default('VrfSentinel') ]]
+ vni [[ frr_l3vni_sentinel_vni | default(16777214) ]]
+ exit-vrf
 {{- range .Ports.Underlay }}
 !
 interface {{ . }}

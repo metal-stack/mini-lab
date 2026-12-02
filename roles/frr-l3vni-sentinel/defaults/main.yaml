@@ -1,0 +1,10 @@
+---
+# Sacrificial VRF and VXLAN interface to work around FRR zebra zl3vni_from_svi()
+# and zebra_evpn_map_vlan() falling through to an ifindex-ordered interface walk
+# on VLAN-aware bridges (upstream FRRouting/frr#23878, commit 4b7e84ec38).
+frr_l3vni_sentinel_vrf: VrfSentinel
+frr_l3vni_sentinel_vni: 16777214
+frr_l3vni_sentinel_vlan_id: 4094
+frr_l3vni_sentinel_table: 4094
+frr_l3vni_sentinel_ifname: vtep-sentinel
+frr_l3vni_sentinel_bridge: Bridge

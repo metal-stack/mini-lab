@@ -1,0 +1,24 @@
+---
+- name: Render frr-l3vni-sentinel script
+  ansible.builtin.template:
+    src: frr-l3vni-sentinel.sh.j2
+    dest: /usr/local/sbin/frr-l3vni-sentinel.sh
+    mode: "0755"
+  become: true
+  register: _sentinel_script
+
+- name: Render frr-l3vni-sentinel service
+  ansible.builtin.template:
+    src: frr-l3vni-sentinel.service.j2
+    dest: /etc/systemd/system/frr-l3vni-sentinel.service
+    mode: "0644"
+  become: true
+  register: _sentinel_service
+
+- name: Enable and start frr-l3vni-sentinel service
+  ansible.builtin.systemd:
+    name: frr-l3vni-sentinel.service
+    enabled: true
+    state: "{{ 'restarted' if _sentinel_script is changed or _sentinel_service is changed else 'started' }}"
+    daemon_reload: "{{ _sentinel_service is changed }}"
+  become: true
