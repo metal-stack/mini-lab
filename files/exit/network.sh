@@ -10,6 +10,18 @@ ip link set dev bridge type bridge vlan_filtering 1
 ip link set dev bridge mtu 9000
 ip link set dev bridge up
 
+# Sacrificial VRF and VXLAN interface, like roles/frr-l3vni-sentinel on the leaves (FRRouting/frr#23878).
+# When a vlan interface goes up or down before the bridge maps its vlan to a vni, zebra takes the vni of the
+# operative VXLAN interface on the bridge with the lowest ifindex. Created before all other interfaces of the
+# bridge, that is the sentinel, so vlanBoot does not take over the l3 vni of vrfInternet.
+ip link add VrfSentinel type vrf table 4094
+ip link set dev VrfSentinel up
+ip link add vtep-sentinel type vxlan id 16777214 dstport 4789 nolearning
+ip link set dev vtep-sentinel master bridge
+bridge vlan add vid 4094 dev vtep-sentinel pvid untagged
+bridge vlan del vid 1 dev vtep-sentinel
+ip link set up dev vtep-sentinel
+
 ip link add link bridge up name vlanInternet type vlan id 1000
 ip link set dev vlanInternet mtu 9000
 ip link set dev vlanInternet master vrfInternet
