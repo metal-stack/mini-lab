@@ -176,7 +176,7 @@ external_network:
 files/certs/ca.pem:
 	@./scripts/gen-certs.sh
 
-.env: files/certs/ca.pem
+.env: files/certs/ca.pem env.sh
 	@./env.sh 1>&2
 
 .PHONY: gen-certs                 # keep as a convenience alias
@@ -437,10 +437,11 @@ build-sonic-base:
 .PHONY: dev-env
 dev-env:
 	@TOKEN=$$(kubectl --kubeconfig=$(KUBECONFIG) get secret -n metal-control-plane metal-apiserver-admin-token --template={{.data.admin_editor_token}} | base64 -d); \
-	echo "export METAL_APIV2_TOKEN=$$TOKEN"
+	echo "export METALCTLV2_API_TOKEN=$$TOKEN"
 	@echo "export METALCTL_API_URL=${METALCTL_API_URL}"
 	@echo "export METALCTL_HMAC=${METALCTL_HMAC}"
-	@echo "export METAL_APIV2_URL=${METAL_APIV2_URL}"
+	@echo "export METALCTLV2_API_URL=${METALCTLV2_API_URL}"
+	@echo "export METALCTLV2_API_CA=$(CURDIR)/files/certs/ca.pem"
 	@echo "export KUBECONFIG=$(KUBECONFIG)"
 	@echo "export METALCTL_CERTIFICATE_AUTHORITY_DATA=$(METALCTL_CERTIFICATE_AUTHORITY_DATA)"
 
