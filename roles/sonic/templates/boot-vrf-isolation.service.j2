@@ -1,0 +1,12 @@
+[Unit]
+Description=Drop non-DHCP traffic from {{ bootstrap_vrf }} towards the switch
+After=sys-subsystem-net-devices-{{ bootstrap_vrf }}.device
+BindsTo=sys-subsystem-net-devices-{{ bootstrap_vrf }}.device
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/boot-vrf-isolation.sh
+
+[Install]
+WantedBy=multi-user.target sys-subsystem-net-devices-{{ bootstrap_vrf }}.device

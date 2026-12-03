@@ -1,0 +1,3 @@
+---
+bootstrap_server_coredns_image_name: docker.io/coredns/coredns
+bootstrap_server_coredns_image_tag: "1.12.4"

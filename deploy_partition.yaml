@@ -11,6 +11,7 @@
   roles:
     - name: ansible-common
     - name: metal-roles/partition/roles/sonic-config
+    - name: frr-l3vni-sentinel
     - name: sonic
   post_tasks:
     - name: Temporary workaround for EOL debian bullseye backports repository (using archive.debian.org)
@@ -29,11 +30,18 @@
   roles:
     - name: dell-sonic
 
-# dhcp-docker follows the PXE vlan: dhcpd is restarted when Vlan4000 is recreated or loses its socket,
-# isc-dhcp-server stays deaf when it binds Vlan4000 before the SVI is up
-- name: Deploy dhcp server on leaf01 (Community SONiC)
-  hosts: leaf01:!dell_sonic
+- name: Configure bootstrap server
+  hosts: bootstrap_servers
+  any_errors_fatal: true
+  pre_tasks:
+    - name: Wait for system to become reachable
+      ansible.builtin.wait_for_connection:
+        timeout: 120
   roles:
+    - name: ansible-common
+    - name: metal-roles/partition/roles/systemd-networkd
+    - name: metal-roles/partition/roles/frr
+    - name: bootstrap-server
     - name: metal-roles/partition/roles/dhcp-docker
 
 - name: Install python client and generate deployment token
@@ -63,15 +71,28 @@
     - name: metal-roles/common/roles/metal-v2-client
     - name: metal-roles/common/roles/metal-deployment-token
 
-- name: Set deployment token for leaves
-  hosts: leaves
+- name: Set deployment token for leaves and bootstrap servers
+  hosts: leaves:bootstrap_servers
   tasks:
-    - name: Set deployment token into leaf hostvars
+    - name: Set deployment token into hostvars
       set_fact:
         metal_deployment_admin_token: "{{ hostvars['localhost']['metal_deployment_admin_token'] }}"
 
-- name: Deploy mgmt-server components on leaf01
-  hosts: leaf01
+- name: Deploy pixiecore on the bootstrap server
+  hosts: bootstrap_servers
+  vars:
+    # images named mini-lab/... are built locally and pushed without pulling them first
+    push_oci_image_skip_pull: "{{ pixiecore_image_name is match('mini-lab/') }}"
+  roles:
+    - name: metal-roles/partition/roles/pixiecore
+    - name: metal-roles/partition/roles/image-cache
+      when: deploy_partition_image_cache
+
+# the dell topologies have no bootstrap server
+- name: Deploy mgmt-server components on leaf01 (Enterprise SONiC)
+  hosts: leaf01:&dell_sonic
+  vars:
+    push_oci_image_skip_pull: "{{ pixiecore_image_name is match('mini-lab/') }}"
   roles:
     - name: metal-roles/partition/roles/pixiecore
     - name: metal-roles/partition/roles/image-cache
@@ -80,17 +101,60 @@
 - name: Deploy partition monitoring
   import_playbook: deploy_partition_monitoring.yaml
 
-# The fpm address and the disabled next hop groups that dplane_fpm_sonic needs come from the
-# community_vpp quirk profile of metal-core.
+# The fpm address and next hop groups for dplane_fpm_sonic come from the community_vpp quirk profile,
+# the custom template only adds the bootstrap vrf.
 - name: Deploy metal-core (Community SONiC)
+  hosts: leaves:!dell_sonic
+  any_errors_fatal: true
+  become: true
+  pre_tasks:
+    - name: Render sonic_frr.tpl with the bootstrap vrf
+      ansible.builtin.template:
+        dest: /sonic_frr.tpl
+        src: /mini-lab/files/sonic_frr_bootstrap.tpl
+        mode: "0644"
+        # the template is a go template for metal-core
+        variable_start_string: "[["
+        variable_end_string: "]]"
+    - name: Render static_vrfs.yaml for VrfBoot and bootstrap server ports
+      ansible.builtin.copy:
+        dest: /static_vrfs.yaml
+        mode: "0644"
+        content: |
+          {{ bootstrap_vrf }}:
+            vni: {{ bootstrap_vni }}
+            boot: true
+            boot_acl_table: {{ bootstrap_boot_acl_table }}
+            neighbors:
+          {% for port in bootstrap_leaf_ports %}
+              - {{ port }}
+          {% endfor %}
+            cidrs:
+              - {{ bootstrap_service_ip }}/32
+          {% for ip in bootstrap_server_unicast_ips %}
+              - {{ ip }}/32
+          {% endfor %}
+  roles:
+    - name: ansible-common
+      tags: always
+    - name: metal-roles/partition/roles/metal-core
+      tags: metal-core
+      vars:
+        push_oci_image_skip_pull: "{{ metal_core_image_name is match('mini-lab/') }}"
+        metal_core_frr_tpl_file: /sonic_frr.tpl
+        metal_core_static_vrfs_file: /static_vrfs.yaml
+        metal_core_additional_volume_mounts:
+        - /sonic_frr.tpl:/sonic_frr.tpl
+        - /static_vrfs.yaml:/static_vrfs.yaml
+
+- name: Deploy dhcp relay to the bootstrap server (Community SONiC)
   hosts: leaves:!dell_sonic
   any_errors_fatal: true
   become: true
   roles:
     - name: ansible-common
       tags: always
-    - name: metal-roles/partition/roles/metal-core
-      tags: metal-core
+    - name: go-dhcp-relay
 
 - name: Deploy metal-core (Dell SONiC without dplane_fpm_sonic)
   hosts: dell_sonic
@@ -131,6 +195,31 @@
   pre_tasks:
     - name: Wait until no route entries have "queued"
       include_tasks: tasks/check_queued.yaml
+
+- name: Switch bootstrap server egress to bootstrap VNI
+  hosts: bootstrap_servers
+  any_errors_fatal: true
+  gather_facts: false
+  tasks:
+    - name: Wait for BGP default route and metal-api route
+      ansible.builtin.shell: |
+        vtysh -c 'show ip route 0.0.0.0/0' | grep -q 'Known via "bgp"' && \
+        ip -4 route show proto bgp {{ metal_partition_mgmt_gateway }}/32 | grep -q .
+      register: _egress_default
+      changed_when: false
+      retries: 30
+      delay: 2
+      until: _egress_default.rc == 0
+
+    - name: Apply bootstrap forwarding with bootstrap VRF egress
+      ansible.builtin.systemd:
+        name: bootstrap-forwarding
+        state: restarted
+
+    - name: Restart pixiecore to reconnect to metal-api via bootstrap VRF
+      ansible.builtin.systemd:
+        name: pixiecore
+        state: restarted
 
 - name: Configure IPv6 and LLDP ports (Enterprise SONiC)
   hosts: dell_sonic

@@ -1,0 +1,13 @@
+[Unit]
+Description=Configure sacrificial VRF and VXLAN sentinel on SONiC Bridge (FRR zl3vni_from_svi workaround)
+After=swss.service
+BindsTo=swss.service
+Before=metal-core.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/frr-l3vni-sentinel.sh
+
+[Install]
+WantedBy=swss.service sonic.target

@@ -1,0 +1,5 @@
+PermitRootLogin prohibit-password
+PasswordAuthentication no
+# the key is bind-mounted by containerlab and owned by the user who deployed the lab
+StrictModes no
+AuthorizedKeysFile /authorized_keys

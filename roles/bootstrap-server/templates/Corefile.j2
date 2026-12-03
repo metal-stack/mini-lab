@@ -1,0 +1,7 @@
+# Wildcard listen so queries arriving on {{ bootstrap_service_ip }} ({{ bootstrap_server_service_interface }}) are answered directly.
+.:53 {
+    forward . {{ router_nameservers | join(' ') }}
+    cache 30
+    errors
+    log
+}

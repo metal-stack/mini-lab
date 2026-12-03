@@ -1,2 +1,4 @@
 ---
-pixiecore_api_host: http://{{ pixie_server_ip }}
+pixiecore_api_host: "http://{{ bootstrap_server_unicast_ip }}"
+pixiecore_metal_hammer_ntp_servers:
+  - "{{ bootstrap_service_ip }}"

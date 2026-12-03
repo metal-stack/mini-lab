@@ -30,7 +30,7 @@ services:
     container_name: deploy-partition
     volumes:
       - .:/mini-lab
-      # the metal-roles pull images on the controller and push them to the switches
+      # the metal-roles pull images on the controller and push them to the switches and the bootstrap server
       - /var/run/docker.sock:/var/run/docker.sock
     environment:
       - ANSIBLE_DISPLAY_SKIPPED_HOSTS=${ANSIBLE_DISPLAY_SKIPPED_HOSTS:-false}

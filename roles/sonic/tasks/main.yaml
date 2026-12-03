@@ -26,6 +26,9 @@
 # - name: Mock sonic platform for kvm
 #   ansible.builtin.import_tasks: mock-platform.yaml
 
+- name: Configure MEP20 boot VRF ACL, CoPP, and INPUT isolation
+  ansible.builtin.import_tasks: mep20-boot-vrf.yaml
+
 # ntp restarting for monitoring -> otherwise some NodeTimeOutOfSync error
 - name: restart chrony
   systemd:
