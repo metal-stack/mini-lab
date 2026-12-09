@@ -160,3 +160,10 @@ jobs:
         DOCKER_HUB_USER: ${{ secrets.DOCKER_HUB_USER }}
         DOCKER_HUB_TOKEN: ${{ secrets.DOCKER_HUB_TOKEN }}
         GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+    - name: Cleanup integration tests
+      if: always()
+      shell: bash
+      run: ./test/ci-cleanup.sh
+      env:
+        MINI_LAB_FLAVOR: ${{ matrix.flavors.name }}
