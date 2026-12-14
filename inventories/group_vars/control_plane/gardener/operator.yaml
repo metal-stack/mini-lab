@@ -26,3 +26,15 @@ gardener_operator_dns_providers:
     secretData:
       apiKey: "{{ powerdns_api_key | b64encode }}"
       server: "{{ 'http://powerdns-api.powerdns.svc.cluster.local:8081' | b64encode }}"
+
+# istio-proxy and istio-istiod from Docker Hub, because gcr.io/istio-release is deprecated.
+# TODO: can be removed with gardener v1.156.
+gardener_operator_image_vector_overwrite:
+  - name: istio-proxy
+    sourceRepository: github.com/istio/istio
+    repository: docker.io/istio/proxyv2
+    tag: "1.29.6-distroless"
+  - name: istio-istiod
+    sourceRepository: github.com/istio/istio
+    repository: docker.io/istio/pilot
+    tag: "1.29.6-distroless"
