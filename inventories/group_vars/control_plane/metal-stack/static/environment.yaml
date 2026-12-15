@@ -1,0 +1,5 @@
+---
+metal_apiserver_static_data_environment:
+  name: mini-lab
+  description: "mini-lab environment"
+  afterLoginUrl: https://metal-stack.io/docs/references/mini-lab
