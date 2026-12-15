@@ -20,6 +20,7 @@ jobs:
     uses: metal-stack/actions-common/.github/workflows/container-build.yaml@v1
     secrets: inherit
     with:
+      dockerfile: ./images/machine/Dockerfile
       context: ./images/machine
       image-name: ${{ github.repository }}-vms
 
@@ -27,6 +28,7 @@ jobs:
     uses: metal-stack/actions-common/.github/workflows/container-build.yaml@v1
     secrets: inherit
     with:
+      dockerfile: ./images/sonic/Dockerfile
       context: ./images/sonic
       image-name: ${{ github.repository }}-sonic
 
