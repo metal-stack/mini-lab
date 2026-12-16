@@ -10,9 +10,7 @@ jobs:
     strategy:
       matrix:
         versions:
-          - name: 202311
-          - name: 202411
-          - name: 202505
+          - name: 202605
 
     uses: metal-stack/actions-common/.github/workflows/container-build.yaml@v1
     secrets: inherit
