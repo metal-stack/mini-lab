@@ -38,15 +38,10 @@
         quiet: true
         that:
           - mini_lab_dhcp_server in ["isc", "kea"]
-      tags: dhcp
   roles:
-    - name: ansible-common
-      tags: always
     - name: metal-roles/partition/roles/dhcp
-      tags: dhcp
       when: mini_lab_dhcp_server == "isc"
     - name: metal-roles/partition/roles/kea
-      tags: dhcp
       when: mini_lab_dhcp_server == "kea"
 
 - name: Install python client and generate deployment token
@@ -73,7 +68,6 @@
         wait_timeout: 600
 
   roles:
-    - name: ansible-common
     - name: metal-roles/common/roles/metal-v2-client
     - name: metal-roles/common/roles/metal-deployment-token
 
@@ -87,7 +81,6 @@
 - name: Deploy mgmt-server components on leaf01
   hosts: leaf01
   roles:
-    - name: ansible-common
     - name: metal-roles/partition/roles/pixiecore
     - name: metal-roles/partition/roles/image-cache
       when: deploy_partition_image_cache
@@ -95,10 +88,7 @@
 - name: Deploy metal-bmc on leaf01 (Community SONiC)
   hosts: leaf01:!dell_sonic
   roles:
-    - name: ansible-common
-      tags: always
     - name: metal-roles/partition/roles/metal-bmc
-      tags: metal-bmc
   post_tasks:
     - name: Move the leases of the isc-dhcp-server to a backup file
       ansible.builtin.include_role:
@@ -143,10 +133,7 @@
       pause:
         seconds: 120
   roles:
-    - name: ansible-common
-      tags: always
     - name: metal-roles/partition/roles/metal-core
-      tags: metal-core
 
 - name: Wait for switches
   hosts: localhost
@@ -162,6 +149,7 @@
     - name: metal-roles/control-plane/roles/metal-python
       tags: metal-python
   post_tasks:
+      # TODO: this should be migrated to v2
     - name: Wait for switches to register
       command: echo
       changed_when: false

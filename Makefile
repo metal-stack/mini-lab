@@ -58,7 +58,7 @@ KAMAJI_ENABLED=true
 else ifeq ($(MINI_LAB_FLAVOR),gardener)
 GARDENER_ENABLED=true
 # usually gardener restricts the maximum version for k8s:
-K8S_VERSION=1.35.5
+K8S_VERSION=1.36.4
 LAB_TOPOLOGY=mini-lab.sonic.yaml
 else
 $(error Unknown flavor $(MINI_LAB_FLAVOR))
@@ -439,11 +439,11 @@ build-sonic-base:
 
 .PHONY: dev-env
 dev-env:
-	@TOKEN=$$(kubectl --kubeconfig=$(KUBECONFIG) get secret -n metal-control-plane metal-apiserver-admin-token --template={{.data.admin_editor_token}} | base64 -d); \
-	echo "export METAL_APIV2_TOKEN=$$TOKEN"
 	@echo "export METALCTL_API_URL=${METALCTL_API_URL}"
 	@echo "export METALCTL_HMAC=${METALCTL_HMAC}"
-	@echo "export METAL_APIV2_URL=${METAL_APIV2_URL}"
+	@echo "export METALCTLV2_API_URL=${METALCTLV2_API_URL}"
+	@TOKEN=$$(kubectl --kubeconfig=$(KUBECONFIG) get secret -n metal-control-plane metal-apiserver-admin-token --template={{.data.admin_editor_token}} | base64 -d); echo "export METALCTLV2_API_TOKEN=$$TOKEN"
+	@echo "export METALCTLV2_API_CA=$(CURDIR)/files/certs/ca.pem"
 	@echo "export KUBECONFIG=$(KUBECONFIG)"
 	@echo "export METALCTL_CERTIFICATE_AUTHORITY_DATA=$(METALCTL_CERTIFICATE_AUTHORITY_DATA)"
 

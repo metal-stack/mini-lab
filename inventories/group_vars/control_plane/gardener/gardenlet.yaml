@@ -15,8 +15,19 @@ gardener_gardenlets:
       name: backup-secret
       namespace: garden
   backup_infrastructure_secret:
-    endpoint: "{{ ('http://' + minio_dns_name ) | b64encode }}"
-    accessKeyID: "{{ minio_root_user | b64encode }}"
-    secretAccessKey: "{{ minio_root_password | b64encode }}"
+    endpoint: "{{ ('http://' + rustfs_dns_name ) | b64encode }}"
+    accessKeyID: "{{ rustfs_root_user | b64encode }}"
+    secretAccessKey: "{{ rustfs_root_password | b64encode }}"
     region: "{{ 'us-east-1' | b64encode }}"
     s3ForcePathStyle: "{{ 'true' | b64encode }}"
+  # istio-proxy and istio-istiod from Docker Hub, because gcr.io/istio-release is deprecated.
+  # TODO: can be removed with gardener v1.156.
+  image_vector_overwrite:
+    - name: istio-proxy
+      sourceRepository: github.com/istio/istio
+      repository: docker.io/istio/proxyv2
+      tag: "1.29.6-distroless"
+    - name: istio-istiod
+      sourceRepository: github.com/istio/istio
+      repository: docker.io/istio/pilot
+      tag: "1.29.6-distroless"
