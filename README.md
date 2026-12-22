@@ -251,6 +251,17 @@ export MINI_LAB_FLAVOR=sonic
 make
 ```
 
+### DHCP server
+
+`leaf01` of the Community SONiC flavors runs the DHCP server for the machines. It is either the `isc-dhcp-server` (default) or `kea`:
+
+```bash
+export MINI_LAB_DHCP_SERVER=kea
+make
+```
+
+To migrate a running mini-lab from the `isc-dhcp-server` to `kea`, run `make partition MINI_LAB_DHCP_SERVER=kea`. The active leases are taken over. `./test/dhcp-migration.sh` does the same and checks the result. There is no automated way back, see the documentation of the `kea` role in metal-roles.
+
 ## Network topology
 
 An Nginx is running inside of the www container to allow automatic testing of outgoing connections.

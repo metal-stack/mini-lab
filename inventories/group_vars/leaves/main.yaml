@@ -1,6 +1,14 @@
 ---
+# either isc or kea, switching from isc to kea migrates the active leases
+mini_lab_dhcp_server: "{{ lookup('env', 'MINI_LAB_DHCP_SERVER') | default('isc', true) }}"
+
 dhcp_listening_interfaces:
   - Vlan4000
+
+kea_listening_interfaces: "{{ dhcp_listening_interfaces }}"
+kea_migrate_isc_leases: true
+
+metal_bmc_lease_file: "{{ '/var/lib/kea/kea-leases4.csv' if mini_lab_dhcp_server == 'kea' else '/var/lib/dhcp/dhcpd.leases' }}"
 
 metal_core_cidr_mask: 25
 metal_core_spine_uplinks:

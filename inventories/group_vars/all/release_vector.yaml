@@ -32,7 +32,7 @@ metal_hammer_image_url: https://images.metal-stack.io/metal-hammer/pull-requests
 # headscale_db_image_name: postgres
 # sonic_configdb_utils_image_name:
 # sonic_configdb_utils_image_tag:
-metal_bmc_image_tag: pr-99-static-hosts
+metal_bmc_image_tag: pr-98-support-kea-dhcp-server-lease-format
 # ...
 #
 
@@ -41,7 +41,7 @@ metal_bmc_image_tag: pr-99-static-hosts
 ##
 
 # ansible_common_version:
-# metal_roles_version:
+metal_roles_version: pr-805-metal-bmc-kea-lease-format
 # metal_ansible_modules_version:
 
 ##

@@ -14,4 +14,8 @@ metal_bmc_console_cert: "{{ lookup('file', 'certs/nsq/client.crt') }}"
 metal_bmc_console_key: "{{ lookup('file', 'certs/nsq/client-key.pem') }}"
 
 metal_bmc_static_hosts: "{{ (lookup('env', 'MINI_LAB_METAL_BMC_STATIC_HOSTS') | default('', true)).split(',') | reject('equalto', '') | list }}"
+# the leases on leaf01 belong to the pxe interfaces of the machines and not to their bmcs,
+# which are reachable through the mgmt network
+metal_bmc_allowed_cidrs:
+  - 172.42.0.0/16
 metal_bmc_report_interval: 1m
