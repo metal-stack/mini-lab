@@ -1,0 +1,14 @@
+[Unit]
+Description=Name the network cards in the order of the front panels
+DefaultDependencies=no
+After=local-fs.target systemd-udevd.service
+Before=sysinit.target network-pre.target
+Wants=network-pre.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/bin/rename_interfaces.py
+
+[Install]
+WantedBy=sysinit.target
