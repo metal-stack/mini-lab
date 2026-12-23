@@ -33,6 +33,19 @@ leaves:
           options:
             - routers {{ dhcp_server_ip }}
             - domain-name-servers 1.1.1.1, 8.8.8.8
+
+      kea_default_lease_time: 600
+      kea_max_lease_time: 600
+      kea_subnets:
+        - id: 1
+          subnet: 10.0.1.0/24
+          pools:
+            - pool: 10.0.1.2 - 10.0.1.255
+          option-data:
+            - name: routers
+              data: "{{ dhcp_server_ip }}"
+            - name: domain-name-servers
+              data: 1.1.1.1, 8.8.8.8
     leaf02:
       metal_core_loopback_ip: 10.0.0.12
       metal_core_asn: 4200000012
