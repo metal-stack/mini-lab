@@ -81,6 +81,9 @@ jobs:
       env:
         KIND_VERSION: v0.33.0
 
+    - name: Show resources of the runner
+      run: ./test/ci-diagnostics.sh resources
+
     - name: Run integration tests
       shell: bash
       run: |
@@ -93,6 +96,12 @@ jobs:
         GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         MINI_LAB_VM_IMAGE: ${{ needs.build-mini-lab-vms-image.outputs.push-image }}@${{ needs.build-mini-lab-vms-image.outputs.push-digest }}
         MINI_LAB_SONIC_IMAGE: ${{ needs.build-mini-lab-sonic-image.outputs.push-image }}@${{ needs.build-mini-lab-sonic-image.outputs.push-digest }}
+
+    - name: Show diagnostics
+      if: failure()
+      run: ./test/ci-diagnostics.sh
+      env:
+        MINI_LAB_FLAVOR: ${{ matrix.flavors.name }}
 
     - name: Cleanup integration tests
       if: always()
