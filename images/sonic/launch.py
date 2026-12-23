@@ -125,6 +125,14 @@ def initial_configuration(g: GuestFS, hwsku: str) -> None:
     g.ln_s(linkname=systemd_system + 'system-health.service', target='/dev/null')
     g.ln_s(linkname=systemd_system + 'watchdog-control.service', target='/dev/null')
 
+    # The kernel might detect the network cards in a different order, so they are named by their MAC address during boot.
+    g.write(path=image + 'rw/etc/mini-lab-interfaces', content=create_interface_names().encode('utf-8'))
+    g.mkdir_p(image + 'rw/usr/local/bin')
+    g.copy_in(localpath='/rename_interfaces.sh', remotedir=image + 'rw/usr/local/bin/')
+    g.copy_in(localpath='/rename-interfaces.service', remotedir=systemd_system)
+    g.mkdir_p(systemd_system + 'sysinit.target.wants')
+    g.ln_s(linkname=systemd_system + 'sysinit.target.wants/rename-interfaces.service', target='/etc/systemd/system/rename-interfaces.service')
+
     sonic_share = image + 'rw/usr/share/sonic/'
     hwsku_dir = image + 'rw' + VS_DEVICES_PATH + hwsku
     g.mkdir_p(hwsku_dir)
@@ -293,6 +301,16 @@ def get_ethernet_interfaces() -> list[str]:
     ifaces = [os.path.basename(dir) for dir in ethernet_dirs]
     ifaces.sort()
     return ifaces
+
+
+# Returns a line "<mac> <name>" for every network card of the virtual machine. The index of ethX has to be the same as
+# the one of tapX in Qemu.start().
+def create_interface_names() -> str:
+    lines = []
+    for i, iface in enumerate(['eth0'] + get_ethernet_interfaces()):
+        with open(f'/sys/class/net/{iface}/address', 'r') as f:
+            lines.append(f'{f.read().strip()} eth{i}\n')
+    return ''.join(lines)
 
 
 def create_lanemap(port_config: dict[str, dict], ifaces: list[str]) -> list[str]:
