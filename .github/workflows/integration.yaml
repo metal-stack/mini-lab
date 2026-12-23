@@ -81,6 +81,10 @@ jobs:
       env:
         KIND_VERSION: v0.33.0
 
+    # The limit applies to all containers together. The default of 128 is too low for the gardener flavor.
+    - name: Raise the inotify limit
+      run: sudo sysctl -w fs.inotify.max_user_instances=1024
+
     - name: Show resources of the runner
       run: ./test/ci-diagnostics.sh resources
 
