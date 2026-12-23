@@ -128,7 +128,7 @@ def initial_configuration(g: GuestFS, hwsku: str) -> None:
     # The kernel might detect the network cards in a different order, so they are named by their MAC address during boot.
     g.write(path=image + 'rw/etc/mini-lab-interfaces', content=create_interface_names().encode('utf-8'))
     g.mkdir_p(image + 'rw/usr/local/bin')
-    g.copy_in(localpath='/rename_interfaces.sh', remotedir=image + 'rw/usr/local/bin/')
+    g.copy_in(localpath='/rename_interfaces.py', remotedir=image + 'rw/usr/local/bin/')
     g.copy_in(localpath='/rename-interfaces.service', remotedir=systemd_system)
     g.mkdir_p(systemd_system + 'sysinit.target.wants')
     g.ln_s(linkname=systemd_system + 'sysinit.target.wants/rename-interfaces.service', target='/etc/systemd/system/rename-interfaces.service')

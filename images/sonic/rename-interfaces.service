@@ -8,7 +8,7 @@ Wants=network-pre.target
 [Service]
 Type=oneshot
 RemainAfterExit=yes
-ExecStart=/usr/local/bin/rename_interfaces.sh
+ExecStart=/usr/local/bin/rename_interfaces.py
 
 [Install]
 WantedBy=sysinit.target

@@ -19,7 +19,7 @@ COPY --from=ghcr.io/metal-stack/mini-lab-sonic-base:202505 /frr-pythontools.deb 
 
 ENTRYPOINT ["/launch.py"]
 
-COPY mirror_tap_to_eth.sh mirror_tap_to_front_panel.sh rename_interfaces.sh rename-interfaces.service port_config.ini launch.py /
+COPY mirror_tap_to_eth.sh mirror_tap_to_front_panel.sh rename_interfaces.py rename-interfaces.service port_config.ini launch.py /
 
 # Readiness now waits for the dataplane (front-panel LLDP), which converges later than the
 # mgmt plane, so allow more time before the container is considered unhealthy.
